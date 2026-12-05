@@ -1,0 +1,463 @@
+<!DOCTYPE html><html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="MoE routing is only settled after the gate scores tokens, so the receiver does not know how much data is coming. This post compares four DeepEP dispatch designs using one set of questions and turns the differences into NIC bytes and communication time."><title>All-to-All with Unknown Receive Counts: Four Ways DeepEP Does Dispatch - Junxian Ma</title><link rel="alternate" hreflang="zh-CN" href="/blog/deepep-dispatch-move-count-zh/"><link rel="alternate" hreflang="en" href="/blog/deepep-dispatch-move-count-en/"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/styles.css?v=16"><link rel="stylesheet" href="/_astro/_slug_.CE9cnzng.css"></head> <body> <header class="blog-topbar"> <nav class="blog-topbar__nav" aria-label="Blog navigation"> <a class="blog-topbar__brand" href="/">Junxian Ma</a> <span class="blog-topbar__separator" aria-hidden="true">/</span> <a class="blog-topbar__section" href="/blog/">Writings</a> </nav> </header> <img class="page-mark" src="/edge-mark.svg" alt="" aria-hidden="true"> <div class="article-shell article-shell--with-toc"> <aside class="article-toc" data-article-toc data-astro-cid-u3rwxgrt> <details open data-astro-cid-u3rwxgrt> <summary data-astro-cid-u3rwxgrt>On this page</summary> <nav aria-label="On this page" data-astro-cid-u3rwxgrt> <ol data-astro-cid-u3rwxgrt> <li data-astro-cid-u3rwxgrt> <a href="#tldr" title="TL;DR" data-astro-cid-u3rwxgrt> TL;DR </a> </li><li data-astro-cid-u3rwxgrt> <a href="#1-what-the-receiver-needs-to-know" title="1. What the receiver needs to know" data-astro-cid-u3rwxgrt> 1. What the receiver needs to know </a> </li><li data-astro-cid-u3rwxgrt> <a href="#2-load-and-network" title="2. Load and network" data-astro-cid-u3rwxgrt> 2. Load and network </a> </li><li data-astro-cid-u3rwxgrt> <a href="#3-v1-normal-exchange-counts-first" title="3. V1 normal: exchange counts first" data-astro-cid-u3rwxgrt> 3. V1 normal: exchange counts first </a> </li><li data-astro-cid-u3rwxgrt> <a href="#4-v1-low-latency-reserve-for-the-worst-case" title="4. V1 low-latency: reserve for the worst case" data-astro-cid-u3rwxgrt> 4. V1 low-latency: reserve for the worst case </a> </li><li data-astro-cid-u3rwxgrt> <a href="#5-v2-direct-counts-and-data-travel-together" title="5. V2 direct: counts and data travel together" data-astro-cid-u3rwxgrt> 5. V2 direct: counts and data travel together </a> </li><li data-astro-cid-u3rwxgrt> <a href="#6-v2-hybrid-deduplicate-per-node" title="6. V2 hybrid: deduplicate per node" data-astro-cid-u3rwxgrt> 6. V2 hybrid: deduplicate per node </a> </li><li data-astro-cid-u3rwxgrt> <a href="#7-the-four-designs-side-by-side" title="7. The four designs side by side" data-astro-cid-u3rwxgrt> 7. The four designs side by side </a> </li><li data-astro-cid-u3rwxgrt> <a href="#8-from-differences-to-time" title="8. From differences to time" data-astro-cid-u3rwxgrt> 8. From differences to time </a> </li><li data-astro-cid-u3rwxgrt> <a href="#9-what-v2-gives-up" title="9. What V2 gives up" data-astro-cid-u3rwxgrt> 9. What V2 gives up </a> </li><li data-astro-cid-u3rwxgrt> <a href="#summary" title="Summary" data-astro-cid-u3rwxgrt> Summary </a> </li> </ol> </nav> </details> </aside> <script type="module">const r=document.querySelector("[data-article-toc]");if(r){let u=function(){o.open=n.matches,h.tabIndex=n.matches?-1:0},m=function(){let e=s[0];for(const t of s)if(t.heading.getBoundingClientRect().top<=130)e=t;else break;if(window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-2&&(e=s.at(-1)),!(!e||e.link===i)&&(i?.removeAttribute("aria-current"),i=e.link,i.setAttribute("aria-current","location"),n.matches)){const t=i.getBoundingClientRect(),l=a.getBoundingClientRect();(t.top<l.top||t.bottom>l.bottom)&&(a.scrollTop+=t.top-l.top-a.clientHeight/3)}},c=function(){d||(d=!0,requestAnimationFrame(()=>{d=!1,m()}))};const o=r.querySelector("details"),h=r.querySelector("summary"),a=r.querySelector("nav"),n=window.matchMedia("(min-width: 1100px)"),f=Array.from(r.querySelectorAll("a[href^='#']")),s=f.flatMap(e=>{const t=document.getElementById(decodeURIComponent(e.hash.slice(1)));return t?[{link:e,heading:t}]:[]});u(),n.addEventListener("change",u),o.addEventListener("toggle",()=>{n.matches&&!o.open&&(o.open=!0)}),f.forEach(e=>e.addEventListener("click",()=>{n.matches||(o.open=!1)}));let i,d=!1;window.addEventListener("scroll",c,{passive:!0}),window.addEventListener("resize",c),window.addEventListener("load",c),m()}</script>  <main class="container post" aria-label="All-to-All with Unknown Receive Counts: Four Ways DeepEP Does Dispatch"> <header class="post-header"> <h1>All-to-All with Unknown Receive Counts: Four Ways DeepEP Does Dispatch</h1> <p class="muted"> Nov 5, 2026 <span class="view-count" data-view-key="/blog/deepep-dispatch-move-count" hidden></span>  </p> </header> <link rel="stylesheet" href="/blog/fused-indextopk/article.css">
+<p><a href="/blog/deepep-dispatch-move-count-zh/">Chinese version</a></p>
+<p>Expert parallelism (EP) for MoE does an all-to-all in every layer, sending each token to the GPUs that hold the experts it picked. This step is called dispatch. It differs from a typical all-to-all in one way: the receiver doesn’t know in advance how much data it will get. <code>MPI_Alltoallv</code> requires the receiver to know each source’s count when it makes the call, but MoE routing is only settled after the gate has scored the tokens, and it can change with every layer and every step.</p>
+<p>DeepEP handles this in four ways: the normal and low-latency modes in V1, and direct and hybrid in V2. This post first describes the conditions they work under, then goes through the four designs one by one, and finally uses official data to turn the differences into communication time.</p>
+<blockquote>
+<p>This post is based on the DeepEP source code, using the last V1 commit <code>29d31c0</code> and the current V2 commit <code>f6aa38f</code>, and covers dispatch only. Examples use hidden size 7168, 8 experts per token and 8 GPUs per node. This is the DeepSeek-V3 configuration on H800. The official DeepEP V1 latency table and the ISCA 2025 paper both use these numbers, which makes calibration possible.</p>
+</blockquote>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li><strong>One problem, four designs.</strong> V1 normal mode exchanges counts first and sends data afterwards. V1 low-latency mode reserves buffers for the worst case, and the count, sent last, also signals that the data has arrived. V2 reserves buffers too, but uses a barrier to detect arrival and a copy epilogue to place the data, so counts and data can travel at the same time. Hybrid adds per-node deduplication and two-hop forwarding on top of this.</li>
+<li><strong>The designs differ because of load and network.</strong> Prefill has large batches and cares mostly about bandwidth. Decode has small batches, needs CUDA graph and cannot wait for the CPU. Meanwhile, NVLink inside a node is much faster than IB between nodes.</li>
+<li><strong>When decode crosses nodes, most of the time goes to the NIC.</strong> A simple byte model fits the official latency table for V1 low-latency mode, and at EP128 the bandwidth term is about 80% of the total. As a rough estimate, hybrid cuts this term by somewhere between 17% and a half, depending on routing.</li>
+<li><strong>V2 no longer supports zero-SM EP.</strong> Judging from the mechanism, hybrid forwarding and NVLink transfers both need SMs, so those SMs can’t go back to computation while data is still on its way.</li>
+</ul>
+<h2 id="1-what-the-receiver-needs-to-know">1. What the receiver needs to know</h2>
+<p>The receiver’s communication buffer is just a piece of memory. Other GPUs write into it directly, so the receiver gets no notification and doesn’t know how many entries are coming. Below, the data for one token going to one destination is called a record.</p>
+<p>To use this data, the receiver must know three things: whether everything has arrived, or it may read slots that have not been written yet; where each record belongs, because GEMM needs the tokens of an expert to sit next to each other; and how large the output should be, including how many rows each expert has.</p>
+<p>Three kinds of numbers are involved, and they are easy to confuse:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Number</th><th>Meaning</th><th>Sent across GPUs?</th></tr></thead><tbody><tr><td>Slot index</td><td>Which slot of the remote buffer this record goes into</td><td>No. When a buffer segment has a single writer, the sender can count locally</td></tr><tr><td>Count</td><td>The total number of records going to a GPU or an expert</td><td>Yes. The receiver relies on it to answer the questions above</td></tr><tr><td>Progress pointer</td><td>Head or tail of a ring queue or pipeline</td><td>Yes. Used for flow control or to notify the next stage</td></tr></tbody></table>
+<h2 id="2-load-and-network">2. Load and network</h2>
+<p>DeepSeek’s production system deploys prefill and decode separately and gives them different EP sizes (<a href="https://arxiv.org/abs/2505.09343">ISCA 2025 paper</a>, §2.3.1). Prefill has large batches, so bandwidth is the bottleneck and fixed overhead gets amortized. An <a href="https://lmsys.org/blog/2025-05-05-large-scale-ep/">LMSYS post</a> also notes that CUDA graph is typically off in this phase. Decode has small batches, so kernel launches and waiting take up a large share of the time. It therefore uses CUDA graph, and capturing a graph requires fixed shapes and no waiting on the CPU.</p>
+<p>On the network side, GPUs in the same NVLink domain can write to each other directly, while traffic between nodes has to go through the NIC. The paper’s H800 numbers put NVLink at about 4 times the bandwidth of IB (§4.3).</p>
+<p>The four designs map onto these two conditions as follows:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th></th><th>One interconnect domain</th><th>Two-level network</th></tr></thead><tbody><tr><td><strong>Large batch</strong></td><td>V1 normal (intranode), V2 direct</td><td>V1 normal (internode), V2 hybrid</td></tr><tr><td><strong>Small batch</strong></td><td>V1 low-latency, V2 direct</td><td>V1 low-latency, V2 hybrid</td></tr></tbody></table>
+<p>V1 first splits into two sets of kernels by load. V2 splits only by network into direct and hybrid, and leaves the differences in load to parameters.</p>
+<h2 id="3-v1-normal-exchange-counts-first">3. V1 normal: exchange counts first</h2>
+<p>Since the receiver doesn’t know how much is coming, the most direct fix is to tell it first. Normal mode therefore has three steps.</p>
+<p>The first step is counting. A kernel started by <code>get_dispatch_layout</code> scans the top-k and computes the token counts per GPU, per node and per expert, along with a token-to-GPU table. Then <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/kernels/internode.cu#L93"><code>notify_dispatch</code></a> exchanges these counts, writes the totals into pinned memory the CPU can read, and computes prefix-sum matrices in GPU memory.</p>
+<p>The second step is allocation. The CPU <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/deep_ep.cpp#L1142-L1162">polls the pinned memory</a> until the counts arrive, then allocates an output of the exact size.</p>
+<p>Only the third step sends data. The data kernel is organized into channels. A channel takes two SMs and handles a contiguous range of tokens. Each channel starts by sending its start and end positions to the receiver. The receiver adds the source GPU’s prefix sum to the channel start to get the first row, then increments it for each record and <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/kernels/internode.cu#L1129-L1143">writes the data straight into the output</a>. The output is ordered by source GPU and channel, and grouping by expert is left to the caller.</p>
+<p>The data takes two hops. Across nodes, each node gets one copy, sent to the GPU with the same index on the target node, which then forwards it over NVLink to each target GPU. The buffers in between are ring queues. When a queue is full, the sender waits for the head to advance, so buffer size doesn’t depend on the total token count. The V1 README also notes that this design saves memory but <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/README.md#L312">adds complexity and potential deadlocks</a>.</p>
+<p>The price is CPU synchronization: an extra round of count exchange before any data moves, plus the GPU waiting on the CPU. Output shapes also differ every time, which LMSYS describes as “symbolic shapes that are incompatible with CUDA Graph”. The <code>num_worst_tokens</code> option can skip the CPU sync, but the docs say it is <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/deep_ep/buffer.py#L354-L355">for intranode only</a>.</p>
+<h2 id="4-v1-low-latency-reserve-for-the-worst-case">4. V1 low-latency: reserve for the worst case</h2>
+<p>Decode cannot wait for the CPU, so it cannot exchange counts in advance either. Low-latency mode instead reserves buffers for the worst case and gives each segment a single writer. The receive buffer has this shape:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>[local expert, source GPU, Tmax, one 7408 B message]</span></span></code></pre>
+<p>The data from source GPU r to expert e has <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/kernels/internode_ll.cu#L261-L263">its own segment</a>, sized for Tmax. Only r writes to this segment, so r can assign slots with <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/kernels/internode_ll.cu#L256">a local atomic add</a>, with no coordination between GPUs.</p>
+<p>One kernel has a send phase and a receive phase.</p>
+<p>In the send phase, data warps send each token to the segment of each of its top-k experts, using RDMA across nodes and direct NVLink writes within a node. Meanwhile, the last warp of each SM scans the top-k and counts the records going to each expert. Once all requests for an expert have been issued, it <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/kernels/internode_ll.cu#L337-L339">writes the count into the remote count table</a>. The value written is −n−1, so even n = 0 doesn’t write a zero.</p>
+<p>Counting can happen alongside the data, but the count must be sent last, because the receiver takes the count to mean the data has arrived. The sender doesn’t know whether the data has landed. It relies on channel ordering:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th></th><th>Data</th><th>Count</th><th>Why the count arrives later</th></tr></thead><tbody><tr><td>Across nodes</td><td>RDMA write</td><td>RDMA atomic add</td><td>Both use the same QP, indexed by the target local expert</td></tr><tr><td>Within a node</td><td>Plain write</td><td>Release write</td><td>Release makes earlier writes visible first, and the receiver reads with acquire</td></tr></tbody></table>
+<p>In the receive phase, the receiver polls the count table until it reads a non-zero value. It then uses an atomic add to get where this batch starts in that expert’s output, and copies and compacts the data. The per-expert counts go to masked GEMM.</p>
+<p>This design has one more benefit. With <code>return_recv_hook</code> on, the kernel <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/csrc/deep_ep.cpp#L1649">runs only the send phase</a>, and the receive phase starts when the hook is called. Over RDMA, the NIC moves the data while it is in flight, so no SM is occupied.</p>
+<p>Its drawbacks are the lack of deduplication and the memory use. A token going to two experts on the same GPU is sent twice, so every token is sent 8 times. Each expert also needs a worst-case buffer, which is acceptable for decode with its small Tmax but far too large at prefill scale.</p>
+<h2 id="5-v2-direct-counts-and-data-travel-together">5. V2 direct: counts and data travel together</h2>
+<p>V2 uses one set of kernels for both kinds of load. It has to work without waiting for the CPU, deduplicate per GPU, and still give prefill an exact output size. Its receive buffer is partitioned by source GPU, dropping the expert dimension:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>[source GPU, Tmax, one record]</span></span></code></pre>
+<p>Only source GPU r writes to its own segment, so slots still come from a local atomic add. Two groups of warps work at the same time inside one kernel.</p>
+<p>Notify warps do the counting. They scan the top-k and <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/dispatch.cuh#L100-L105">accumulate per expert and per GPU</a>, deduplicating before the per-GPU count. After the SMs’ counts are combined, SM0 sends them to each target GPU. SM0 then waits for the counts from other GPUs, writes the totals to host memory if CPU sync is on, and finally computes two prefix sums: the cumulative records from each source GPU, and the first output row of each expert.</p>
+<p>Dispatch warps send the data. Each record carries its top-k and source index, so a receiver can tell which experts it belongs to just by reading it. Before sending, the warp deduplicates per GPU and gets a slot with <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/dispatch.cuh#L340-L341">a local atomic add</a>. The NVLink path uses TMA to write directly to remote GPU memory. The RDMA path first writes to a registered send buffer, and then the NIC sends it.</p>
+<p>When both groups are done, the kernel reaches <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/dispatch.cuh#L393">an end barrier</a> and then triggers the copy epilogue. The copy epilogue uses prefix sums to find each record in the buffer and reads its top-k. For each expert on this GPU, it does an atomic add to <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/dispatch_copy_epilogue.cuh#L122">get the output row</a>.</p>
+<p>As a result, the count no longer has to signal arrival. The barrier detects arrival, the copy epilogue places the data, and the CPU reads the output size if it needs it. Whether the counts arrive before or after the data makes no difference to the result.</p>
+<figure style="margin:1.8em 0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 312" role="img" aria-label="When counting and moving happen in V1 normal, V1 low-latency and V2" style="width:100%;height:auto;display:block;font-family:&#x27;Spectral&#x27;,Georgia,serif">
+<style>
+.dd1-title{fill:var(--text);font-size:15px;font-weight:500}
+.dd1-row{fill:var(--secondary);font-size:13px;font-style:italic}
+.dd1-count{fill:var(--note-bg);stroke:var(--technical);stroke-width:1.3}
+.dd1-move{fill:var(--technical)}
+.dd1-idle{fill:var(--quiet-line)}
+.dd1-ct{fill:var(--text);font-size:13px}
+.dd1-mt{fill:var(--background);font-size:13px}
+.dd1-it{fill:var(--secondary);font-size:13px;font-style:italic}
+.dd1-wall{stroke:var(--reflection);stroke-width:1.5;stroke-dasharray:5 4}
+.dd1-wt{fill:var(--reflection);font-size:12.5px;font-style:italic}
+</style>
+<text class="dd1-title" x="0" y="15">V1 normal: count first, then move</text>
+<text class="dd1-row" x="0" y="43">count</text>
+<rect class="dd1-count" x="56" y="26" width="104" height="26" rx="4"></rect>
+<text class="dd1-ct" x="108" y="44" text-anchor="middle">layout kernel</text>
+<rect class="dd1-count" x="164" y="26" width="104" height="26" rx="4"></rect>
+<text class="dd1-ct" x="216" y="44" text-anchor="middle">notify kernel</text>
+<rect class="dd1-count" x="272" y="26" width="128" height="26" rx="4"></rect>
+<text class="dd1-ct" x="336" y="44" text-anchor="middle">CPU waits, allocates</text>
+<text class="dd1-row" x="0" y="75">move</text>
+<rect class="dd1-move" x="404" y="58" width="316" height="26" rx="4"></rect>
+<text class="dd1-mt" x="562" y="76" text-anchor="middle">data kernel writes each record to its final row</text>
+<text class="dd1-title" x="0" y="117">V1 low-latency: move and count together, send the count last</text>
+<text class="dd1-row" x="0" y="145">count</text>
+<rect class="dd1-count" x="56" y="128" width="228" height="26" rx="4"></rect>
+<text class="dd1-ct" x="170" y="146" text-anchor="middle">last warp scans top-k</text>
+<rect class="dd1-count" x="288" y="128" width="92" height="26" rx="4"></rect>
+<text class="dd1-ct" x="334" y="146" text-anchor="middle">send count</text>
+<text class="dd1-row" x="0" y="177">move</text>
+<rect class="dd1-move" x="56" y="160" width="228" height="26" rx="4"></rect>
+<text class="dd1-mt" x="170" y="178" text-anchor="middle">data warps put records</text>
+<rect class="dd1-idle" x="288" y="160" width="176" height="26" rx="4"></rect>
+<text class="dd1-ct" x="376" y="178" text-anchor="middle">in flight: the NIC moves</text>
+<rect class="dd1-move" x="468" y="160" width="252" height="26" rx="4"></rect>
+<text class="dd1-mt" x="594" y="178" text-anchor="middle">see the count, then copy and compact</text>
+<text class="dd1-title" x="0" y="219">V2: move and count in parallel, a barrier decides arrival</text>
+<text class="dd1-row" x="0" y="247">count</text>
+<rect class="dd1-count" x="56" y="230" width="344" height="26" rx="4"></rect>
+<text class="dd1-ct" x="228" y="248" text-anchor="middle">notify warps: count, exchange, publish</text>
+<text class="dd1-row" x="0" y="279">move</text>
+<rect class="dd1-move" x="56" y="262" width="344" height="26" rx="4"></rect>
+<text class="dd1-mt" x="228" y="280" text-anchor="middle">dispatch warps put records</text>
+<line class="dd1-wall" x1="412" y1="226" x2="412" y2="292"></line>
+<text class="dd1-wt" x="412" y="304" text-anchor="middle">end barrier</text>
+<rect class="dd1-move" x="424" y="262" width="296" height="26" rx="4"></rect>
+<text class="dd1-mt" x="572" y="280" text-anchor="middle">copy epilogue places rows using prefix sums</text>
+</svg>
+<figcaption style="color:var(--secondary);font-size:0.9em;text-align:center;margin-top:0.6em">Figure 1: How counting and data transfer line up in time across the three designs</figcaption>
+</figure>
+<h2 id="6-v2-hybrid-deduplicate-per-node">6. V2 hybrid: deduplicate per node</h2>
+<p>Direct mode only deduplicates per GPU, which saves little at large EP. Under uniform routing at EP128, a token’s 8 experts land on 7.89 different GPUs on average, almost the same as sending 8 copies.</p>
+<p>Section 4.3 of the paper offers another route: tokens going to the same node are sent once over IB and then forwarded over NVLink. The IB cost then depends only on the number of target nodes M, falling from 8t to Mt. DeepSeek-V3 was designed around this with node-limited routing. It splits 256 experts into 8 groups, places each group on one node, and guarantees that a token goes to at most 4 nodes. Hybrid follows this path:</p>
+<figure style="margin:1.8em 0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 214" role="img" aria-label="V2 hybrid dispatch: one copy per node over the NIC, then one copy per GPU over NVLink" style="width:100%;height:auto;display:block;font-family:&#x27;Spectral&#x27;,Georgia,serif">
+<style>
+.dd2-node{fill:var(--note-bg);stroke:var(--note-border);stroke-width:1.2}
+.dd2-key{fill:var(--note-bg);stroke:var(--technical);stroke-width:1.6}
+.dd2-t{fill:var(--text);font-size:15px;font-weight:500}
+.dd2-s{fill:var(--secondary);font-size:13px;font-style:italic}
+.dd2-arrow{stroke:var(--secondary);stroke-width:1.3;fill:none}
+.dd2-head{fill:var(--secondary)}
+.dd2-l{fill:var(--text);font-size:13.5px}
+.dd2-n{fill:var(--secondary);font-size:12.5px;font-style:italic}
+.dd2-wall{stroke:var(--quiet-line);stroke-width:1.2;stroke-dasharray:5 4}
+</style>
+<defs><marker id="dd2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path class="dd2-head" d="M0,1 L10,5 L0,9 z"></path></marker></defs>
+<text class="dd2-s" x="72" y="16" text-anchor="middle">node A</text>
+<text class="dd2-s" x="262" y="16" text-anchor="middle">node B</text>
+<line class="dd2-wall" x1="214" y1="6" x2="214" y2="136"></line>
+<rect class="dd2-node" x="0" y="42" width="144" height="70" rx="7"></rect>
+<text class="dd2-t" x="72" y="71" text-anchor="middle">Source GPU i</text>
+<text class="dd2-s" x="72" y="93" text-anchor="middle">send buffer [Tmax]</text>
+<line class="dd2-arrow" x1="146" y1="77" x2="268" y2="77" marker-end="url(#dd2-a)"></line>
+<text class="dd2-l" x="206" y="66" text-anchor="middle">Rail, NIC</text>
+<rect class="dd2-key" x="272" y="42" width="158" height="70" rx="7"></rect>
+<text class="dd2-t" x="351" y="71" text-anchor="middle">Relay GPU i</text>
+<text class="dd2-s" x="351" y="93" text-anchor="middle">[src node, channel, slot]</text>
+<rect class="dd2-node" x="540" y="26" width="180" height="26" rx="5"></rect>
+<text class="dd2-s" x="630" y="44" text-anchor="middle">Target GPU j1</text>
+<rect class="dd2-node" x="540" y="64" width="180" height="26" rx="5"></rect>
+<text class="dd2-s" x="630" y="82" text-anchor="middle">Target GPU j2</text>
+<rect class="dd2-node" x="540" y="102" width="180" height="26" rx="5"></rect>
+<text class="dd2-s" x="630" y="120" text-anchor="middle">Target GPU j3</text>
+<line class="dd2-arrow" x1="432" y1="70" x2="536" y2="39" marker-end="url(#dd2-a)"></line>
+<line class="dd2-arrow" x1="432" y1="77" x2="536" y2="77" marker-end="url(#dd2-a)"></line>
+<line class="dd2-arrow" x1="432" y1="84" x2="536" y2="115" marker-end="url(#dd2-a)"></line>
+<text class="dd2-l" x="484" y="20" text-anchor="middle">Lsa, NVLink</text>
+<text class="dd2-l" x="206" y="160" text-anchor="middle">Hop 1: one copy per node</text>
+<text class="dd2-n" x="206" y="180" text-anchor="middle">one writer per segment</text>
+<text class="dd2-n" x="206" y="198" text-anchor="middle">slot = channel tail</text>
+<text class="dd2-l" x="484" y="160" text-anchor="middle">Hop 2: one copy per GPU</text>
+<text class="dd2-n" x="484" y="180" text-anchor="middle">several forward warps share a segment</text>
+<text class="dd2-n" x="484" y="198" text-anchor="middle">slot = atomic add, then copy epilogue</text>
+</svg>
+<figcaption style="color:var(--secondary);font-size:0.9em;text-align:center;margin-top:0.6em">Figure 2: The two hops of hybrid</figcaption>
+</figure>
+<p>The first hop crosses nodes. One warp corresponds to one channel, and tokens are assigned to channels in turn. Each token is <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/hybrid_dispatch.cuh#L412">deduplicated per node</a>, written to the send buffer, and sent through the Rail team to the GPU with the same index on the target node. Data for the local node skips the NIC.</p>
+<p>The second hop stays inside the node. A forward warp on the relay GPU starts as soon as it <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/hybrid_dispatch.cuh#L517">sees the tail advance</a>, without waiting for the first hop to finish. It reads the top-k, deduplicates per GPU, and uses TMA to write to the target GPUs over NVLink.</p>
+<p>Counts take the same two hops. Per-GPU and per-expert counts go through Rail to the GPU with the same index, which sums them and sends the results over NVLink to the GPUs in its node.</p>
+<p>The two hops have different writers, so they assign slots differently:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th></th><th>First hop</th><th>Second hop</th></tr></thead><tbody><tr><td>Target buffer</td><td><code>[source node, channel, per-channel limit]</code></td><td><code>[relay GPU, nodes × Tmax]</code></td></tr><tr><td>Writers</td><td>One warp per segment</td><td>Several forward warps on one relay share a segment</td></tr><tr><td>Slot</td><td>The channel’s own tail, no atomics</td><td><a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/hybrid_dispatch.cuh#L585">Atomic add</a></td></tr><tr><td>Arrival</td><td>Tail plus a finish flag</td><td><a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/impls/ep/hybrid_dispatch.cuh#L658-L662">NVLink barrier</a></td></tr></tbody></table>
+<p>The tail here serves a different purpose from the progress pointers in V1 normal mode. V1 uses them for flow control. Hybrid’s buffers are reserved for the worst case and never wrap, so its tail exists to let the second hop start early.</p>
+<h2 id="7-the-four-designs-side-by-side">7. The four designs side by side</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th></th><th>V1 normal</th><th>V1 low-latency</th><th>V2 direct</th><th>V2 hybrid</th></tr></thead><tbody><tr><td>A record</td><td>Hidden, scales, top-k, source</td><td>Source, hidden, scales</td><td>Hidden, scales, top-k, source</td><td>Same as direct</td></tr><tr><td>Copies</td><td>One per node, then one per GPU</td><td>One per expert</td><td>One per GPU</td><td>One per node, then one per GPU</td></tr><tr><td>What is counted</td><td>Per GPU, node, expert, channel</td><td>Per expert</td><td>Per GPU, per expert</td><td>Per GPU, per expert</td></tr><tr><td>Who counts</td><td>A separate kernel</td><td>Last warp of each SM</td><td>Notify warps</td><td>Notify warps</td></tr><tr><td>How counts travel</td><td>Exchanged before the data</td><td>Written to the count table after data is issued</td><td>With the data, SM0 sends to each GPU</td><td>With the data, summed and forwarded by the same-index GPU</td></tr><tr><td>Where counts live</td><td>Pinned memory, GPU prefix sums</td><td>Target GPU’s count table</td><td>GPU prefix sums, host memory if needed</td><td>Same as direct</td></tr><tr><td>Who reads them</td><td>CPU, receiver warps</td><td>Receiver warps</td><td>Copy epilogue, CPU if needed</td><td>Same as direct</td></tr><tr><td>Arrival</td><td>Range known, stop when complete</td><td>Seeing the count</td><td>End barrier</td><td>Tail on hop one, barrier on hop two</td></tr><tr><td>Buffers</td><td>Ring queues, independent of token total</td><td>Worst case per expert</td><td>Worst case per source GPU</td><td>Worst case, on two levels</td></tr></tbody></table>
+<p>Reading across the table, copies and path go together: with one hop you can at most deduplicate per GPU, and per-node deduplication requires a relay. Reading down, whether slots need atomics depends only on how many writers a segment has, and this holds for all four designs.</p>
+<h2 id="8-from-differences-to-time">8. From differences to time</h2>
+<p>A simple model turns these differences into time:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>communication time ≈ fixed overhead + bytes at the bottleneck port ÷ effective bandwidth</span></span>
+<span class="line"><span>bytes at the bottleneck port = tokens × copies × record size</span></span></code></pre>
+<p>Start by calibrating against the <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/README.md#L32-L37">official table</a> for V1 low-latency mode. The test used H800 and CX7, with 128 tokens per GPU and 7408 B per message. Traffic within a node goes over NVLink, so only (EP−8)/EP of the bytes pass through the NIC:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>EP</th><th>Bytes through the NIC</th><th>Model (µs)</th><th>Official (µs)</th></tr></thead><tbody><tr><td>16</td><td>3.79 MB</td><td>117</td><td>118</td></tr><tr><td>32</td><td>5.69 MB</td><td>159</td><td>155</td></tr><tr><td>64</td><td>6.64 MB</td><td>179</td><td>173</td></tr><tr><td>128</td><td>7.11 MB</td><td>190</td><td>192</td></tr><tr><td>256</td><td>7.35 MB</td><td>195</td><td>194</td></tr></tbody></table>
+<p>The fit gives a fixed overhead of about 35 µs and an effective bandwidth of about 46 GB/s. At EP128 the bandwidth term is about 155 µs, 80% of the total, so NIC bytes are the main bottleneck in this configuration. The ratio of combine to dispatch latency is 1.92 (369 ÷ 192), and the ratio of their message sizes is 1.94 (14336 ÷ 7408), which points the same way.</p>
+<p>Section 2.3.2 of the paper uses the same arithmetic: dispatch plus combine is (1 B + 2 B) × 32 × 9 × 7 KB ÷ 50 GB/s, about 121 µs. The 9 copies are 8 routed experts without deduplication plus 1 shared expert. Section 4.3 takes 40 GB/s as the effective IB bandwidth, close to the fit above.</p>
+<p>The same model gives a rough estimate for hybrid. A V2 record is <a href="https://github.com/deepseek-ai/DeepEP/blob/f6aa38fe06cd4a0489e7730365d4e0114970a2f3/deep_ep/include/deep_ep/layout/ep/token.cuh#L33-L40">7552 B</a>. The premise of node-limited routing matters here: the paper assumes expert groups are deployed per node and discusses training, while the global policy that the official <a href="https://github.com/deepseek-ai/EPLB">EPLB</a> uses for decode ignores expert groups. So for decode at EP128, we can’t simply assume a token goes to at most 4 nodes. Below are estimates under two routing assumptions, with 16 nodes at EP128:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Design and routing</th><th>Copies through the NIC</th><th>Bytes through the NIC</th><th>Bandwidth term</th></tr></thead><tbody><tr><td>V1 low-latency</td><td>7.5</td><td>7.11 MB</td><td>About 155 µs</td></tr><tr><td>V2 hybrid, uniform routing</td><td>About 6.12</td><td>5.91 MB</td><td>About 129 µs</td></tr><tr><td>V2 hybrid, exactly 4 nodes per token</td><td>About 3.75</td><td>3.62 MB</td><td>About 79 µs</td></tr></tbody></table>
+<p>So how much hybrid saves depends mainly on routing, from about 17% to about a half. Actual results will also depend on the routing distribution, and the extra hop and barrier may add to the fixed overhead.</p>
+<h2 id="9-what-v2-gives-up">9. What V2 gives up</h2>
+<p>The V2 README says <a href="https://github.com/deepseek-ai/DeepEP/blob/b306af0/README.md#L29">buffers are larger than in V1</a> and that <a href="https://github.com/deepseek-ai/DeepEP/blob/b306af0/README.md#L30">0-SM RDMA low-latency EP is no longer supported</a>, without explaining the latter.</p>
+<p>Zero SM requires that only the NIC is working while data is in flight. Judging from the mechanism, two kinds of V2 work can’t meet this. One is NVLink transfer, where SMs perform the writes, so nothing keeps writing once the kernel exits. The V1 docs also say that the low-latency NVLink path is <a href="https://github.com/deepseek-ai/DeepEP/blob/29d31c095796f3c8ece47ee9cdcc167051bbeed9/deep_ep/buffer.py#L54-L55">“somehow incompatible”</a> with hooks. The other is hybrid forwarding, which reads the top-k, deduplicates and writes to target GPUs token by token, none of which a NIC can do. Section 4.4.1 of the paper also notes that message handling and NVLink forwarding both occupy SMs, with up to 20 SMs on H800 used for communication during training.</p>
+<p>Waiting for counts, the end barrier and the copy epilogue are not fundamental obstacles. They could move to after the hook, as the V1 receive phase does. So a pure RDMA direct path could in principle be split into two phases as well, but V2 doesn’t provide one.</p>
+<p>In exchange, the official numbers are <a href="https://github.com/deepseek-ai/DeepEP/blob/b306af0/README.md#L55">up to 1.3x peak performance and up to 4x fewer SMs</a>, with only 6 SMs for the 8×4 topology.</p>
+<h2 id="summary">Summary</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Design</th><th>Handling unknown receive counts</th><th>Suited to</th><th>Cost</th></tr></thead><tbody><tr><td>V1 normal</td><td>Exchange counts first</td><td>Large batches that can wait for the CPU</td><td>CPU wait across nodes, no graph capture</td></tr><tr><td>V1 low-latency</td><td>Reserve for the worst case, count signals arrival</td><td>Small batches needing capture and overlap</td><td>8 copies per token, large buffers</td></tr><tr><td>V2 direct</td><td>Reserve buffers, counts travel with data</td><td>One interconnect domain, both loads</td><td>An extra copy epilogue, occupied SMs</td></tr><tr><td>V2 hybrid</td><td>Adds per-node deduplication and two hops</td><td>Two-level network, both loads</td><td>One more hop, SMs for forwarding</td></tr></tbody></table>
+<p>Beyond these four designs, when DeepInfer deploys V4.1 it <a href="https://github.com/deepseek-ai/DeepInfer/blob/9bd9cf243fc53ef9afbf8f04d391d989117d6ab9/deepinfer/model_executor/models/v4_modules/mlp.py#L184-L188">uses Mega MoE if the EP group is inside an NVLink domain</a>, and DeepEP only across nodes. Mega MoE faces the same unknown receive counts: it exchanges counts inside the kernel, then has the receiver pull the data, as covered in the <a href="/blog/mega-moe-push-pull-en/">previous post</a>.</p> </main> </div> <nav class="language-switch language-switch--floating" aria-label="Article language"> <a href="/blog/deepep-dispatch-move-count-zh/" lang="zh-CN"> 中文 </a><span class="is-active" aria-current="page" lang="en"> English </span> </nav> <button class="theme-toggle" type="button" aria-label="Toggle color mode">Mode</button> <script>(function(){const viewKey = "/blog/deepep-dispatch-move-count";
+
+      window.goatcounter = {
+        path: function () {
+          return viewKey;
+        },
+      };
+    })();</script> <script data-goatcounter="https://edgep.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script> <script defer src="/views.js?v=2"></script> <script src="/script.js?v=7"></script> </body> </html>

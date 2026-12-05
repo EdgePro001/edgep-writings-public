@@ -1,0 +1,39 @@
+/* Only loaded by the Ozaki II article pages. */
+.post p:has(> img + img) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: min(1000px, calc(100vw - 40px));
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+.post p:has(> img + img) > img {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  transform: none;
+}
+.post h2, .post h3, .post h1 { overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .post p:has(> img + img) { grid-template-columns: 1fr; }
+}
+
+.citation {
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: super;
+  font-style: normal;
+  white-space: nowrap;
+}
+.citation a {
+  border-bottom: 0;
+  text-decoration: none;
+  padding: 0 0.1em;
+}
+.citation a:hover { text-decoration: underline; }
+.reference-anchor { scroll-margin-top: 5rem; }
+.reference-anchor:target {
+  background: var(--note-bg, #f3f7f7);
+  outline: 2px solid var(--technical, #116d6b);
+  outline-offset: 3px;
+}
