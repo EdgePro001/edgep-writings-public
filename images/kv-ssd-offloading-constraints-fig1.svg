@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ev" viewBox="0 0 720 368" role="img" aria-label="Little's Law two time scales in multi-turn agent serving" style="width:100%;height:auto;display:block">
+<style>
+.ev text{font-family:'Spectral',Georgia,'Songti SC',STSong,serif}
+.ev .t{fill:var(--text,#111111);font-size:13px}
+.ev .s{fill:var(--secondary,#646464);font-size:11.5px}
+.ev .xs{fill:var(--secondary,#646464);font-size:10.5px}
+.ev .h{fill:var(--text,#111111);font-size:13.5px;font-weight:500}
+.ev .grid{stroke:var(--quiet-line,rgba(82,82,91,0.16));stroke-width:1}
+.ev .axis{stroke:var(--secondary,#646464);stroke-width:1}
+.ev .ref{stroke:var(--secondary,#646464);stroke-width:1.2;stroke-dasharray:5 4;fill:none}
+.ev .ref2{stroke:var(--secondary,#646464);stroke-width:1.1;stroke-dasharray:2 3;fill:none}
+.ev .ln{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.ev .dash{stroke-dasharray:6 4}
+.ev .dot{stroke:var(--background,#ffffff);stroke-width:2}
+.ev .pill{fill:var(--background,#ffffff);fill-opacity:0.92}
+.ev .blue{stroke:#215d96}.ev .f-blue{fill:#215d96}
+.ev .red{stroke:#b45151}.ev .f-red{fill:#b45151}
+.ev .gold{stroke:#b7933f}.ev .f-gold{fill:#b7933f}
+.ev .ink{stroke:var(--text,#111111)}.ev .f-ink{fill:var(--text,#111111)}
+.ev .box-blue{fill:#215d96;fill-opacity:0.12;stroke:#215d96;stroke-width:1.3}
+.ev .box-red{fill:#b45151;fill-opacity:0.12;stroke:#b45151;stroke-width:1.3}
+.ev .box-gold{fill:#b7933f;fill-opacity:0.14;stroke:#b7933f;stroke-width:1.3}
+.ev .box-gray{fill:var(--quiet-line,rgba(82,82,91,0.10));stroke:var(--secondary,#646464);stroke-width:1.1}
+.ev .band-safe{fill:#215d96;fill-opacity:0.06}
+.ev .band-mflash{fill:#b7933f;fill-opacity:0.13}
+html[data-theme="dark"] .ev .blue{stroke:#5e97d0}html[data-theme="dark"] .ev .f-blue{fill:#5e97d0}
+html[data-theme="dark"] .ev .red{stroke:#d06c6c}html[data-theme="dark"] .ev .f-red{fill:#d06c6c}
+html[data-theme="dark"] .ev .gold{stroke:#d4ae4c}html[data-theme="dark"] .ev .f-gold{fill:#d4ae4c}
+html[data-theme="dark"] .ev .box-blue{fill:#5e97d0;fill-opacity:0.18;stroke:#5e97d0}
+html[data-theme="dark"] .ev .box-red{fill:#d06c6c;fill-opacity:0.18;stroke:#d06c6c}
+html[data-theme="dark"] .ev .box-gold{fill:#d4ae4c;fill-opacity:0.20;stroke:#d4ae4c}
+html[data-theme="dark"] .ev .band-safe{fill:#5e97d0;fill-opacity:0.10}
+html[data-theme="dark"] .ev .band-mflash{fill:#d4ae4c;fill-opacity:0.18}
+</style>
+<rect class="box-blue" x="48" y="14" width="16" height="12" rx="2"/>
+<text class="t" x="70" y="24.5">GPU 正在执行（Prefill / Decode，计入 W_compute）</text>
+<rect class="box-gray" x="392" y="14" width="16" height="12" rx="2"/>
+<text class="t" x="414" y="24.5">工具调用与等待（暂停计算，仍保留 KV）</text>
+<text class="h" x="296" y="52" text-anchor="middle">多轮 Agent 会话时间线（单条会话均约 119 轮，KV 全程驻留）</text>
+<line class="axis" x1="92" y1="264" x2="508" y2="264"/>
+<polygon class="f-ink" points="508,264 501,260.5 501,267.5" style="opacity:0.65"/>
+<text class="s" x="504" y="281" text-anchor="end">时间 t</text>
+<text class="t" x="82" y="112" text-anchor="end">会话 A</text>
+<rect class="box-gray" x="102" y="96" width="336" height="24" rx="3"/>
+<rect class="box-blue" x="102" y="96" width="20" height="24" rx="2"/>
+<rect class="box-blue" x="190" y="96" width="22" height="24" rx="2"/>
+<rect class="box-blue" x="288" y="96" width="20" height="24" rx="2"/>
+<rect class="box-blue" x="366" y="96" width="24" height="24" rx="2"/>
+<text class="t" x="82" y="150" text-anchor="end">会话 B</text>
+<rect class="box-gray" x="134" y="134" width="354" height="24" rx="3"/>
+<rect class="box-blue" x="134" y="134" width="22" height="24" rx="2"/>
+<rect class="box-blue" x="238" y="134" width="20" height="24" rx="2"/>
+<rect class="box-blue" x="310" y="134" width="22" height="24" rx="2"/>
+<rect class="box-blue" x="406" y="134" width="22" height="24" rx="2"/>
+<text class="t" x="82" y="188" text-anchor="end">会话 C</text>
+<rect class="box-gray" x="184" y="172" width="312" height="24" rx="3"/>
+<rect class="box-blue" x="184" y="172" width="20" height="24" rx="2"/>
+<rect class="box-blue" x="260" y="172" width="22" height="24" rx="2"/>
+<rect class="box-blue" x="376" y="172" width="24" height="24" rx="2"/>
+<rect class="box-blue" x="458" y="172" width="20" height="24" rx="2"/>
+<text class="t" x="82" y="226" text-anchor="end">会话 D</text>
+<rect class="box-gray" x="242" y="210" width="258" height="24" rx="3"/>
+<rect class="box-blue" x="242" y="210" width="20" height="24" rx="2"/>
+<rect class="box-blue" x="344" y="210" width="22" height="24" rx="2"/>
+<rect class="box-blue" x="438" y="210" width="20" height="24" rx="2"/>
+<line class="blue" x1="190" y1="86" x2="212" y2="86" style="stroke-width:1.4"/>
+<line class="blue" x1="190" y1="83" x2="190" y2="91" style="stroke-width:1.2"/>
+<line class="blue" x1="212" y1="83" x2="212" y2="91" style="stroke-width:1.2"/>
+<text class="xs f-blue" x="201" y="78" text-anchor="middle">单轮 W_compute (≈14–18 s)</text>
+<line class="axis" x1="102" y1="248" x2="438" y2="248"/>
+<line class="axis" x1="102" y1="244" x2="102" y2="252"/>
+<line class="axis" x1="438" y1="244" x2="438" y2="252"/>
+<rect class="pill" x="196" y="239" width="148" height="16"/>
+<text class="xs" x="270" y="251" text-anchor="middle">整条会话 W_session（小时级）</text>
+<line class="ref" x1="318" y1="88" x2="318" y2="268" style="stroke:#b45151;stroke-width:1.5"/>
+<text class="s f-red" x="318" y="281" text-anchor="middle">任意时刻 t<tspan dy="3" font-size="8.5">0</tspan><tspan dy="-3"> 截面</tspan></text>
+<circle class="dot f-blue" cx="318" cy="146" r="4"/>
+<circle class="dot" cx="318" cy="108" r="3.5" style="fill:var(--secondary,#646464)"/>
+<circle class="dot" cx="318" cy="184" r="3.5" style="fill:var(--secondary,#646464)"/>
+<circle class="dot" cx="318" cy="222" r="3.5" style="fill:var(--secondary,#646464)"/>
+<text class="h" x="615" y="52" text-anchor="middle">双节点 16 卡在 t<tspan dy="3" font-size="9">0</tspan><tspan dy="-3"> 的规模</tspan></text>
+<rect class="box-blue" x="526" y="88" width="178" height="80" rx="4"/>
+<text class="s f-blue" x="538" y="108" style="font-weight:500">GPU 活跃计算（L_compute）</text>
+<text class="t" x="538" y="128">≈ 800–1,260 条活跃请求</text>
+<text class="xs" x="538" y="146">每卡 50–79 请求 · W ≈ 14–18 s</text>
+<text class="xs" x="538" y="159">只看当前正在生成的那一轮</text>
+<rect class="box-red" x="526" y="182" width="178" height="92" rx="4"/>
+<text class="s f-red" x="538" y="202" style="font-weight:500">KV 驻留容量（L_session）</text>
+<text class="t" x="538" y="222">1,700–4,000 条在途会话</text>
+<text class="s f-red" x="538" y="241" style="font-weight:500">9.4–21.9 TB 活跃历史 KV</text>
+<text class="xs" x="538" y="259">超出双节点 4 TB DRAM 2.4–5.5×</text>
+<line class="grid" x1="48" y1="300" x2="704" y2="300"/>
+<text class="s" x="48" y="320">由 Little 法则 L = λ · W：即使双节点完整会话完成率 λ ≈ 0.5–0.6 条/秒，只要小时级工具等待拉长了 W_session，</text>
+<text class="s" x="48" y="339">驻留 KV 的在途会话数 L 就会比 GPU 上正在计算的活跃请求多出数倍，率先突破 HBM 与 Host DRAM 容量。</text>
+</svg>

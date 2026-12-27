@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ev" viewBox="0 0 720 316" role="img" aria-label="2-layer lookahead 1.5-layer pipeline and overlap budget" style="width:100%;height:auto;display:block">
+<style>
+.ev text{font-family:'Spectral',Georgia,'Songti SC',STSong,serif}
+.ev .t{fill:var(--text,#111111);font-size:13px}
+.ev .s{fill:var(--secondary,#646464);font-size:11.5px}
+.ev .xs{fill:var(--secondary,#646464);font-size:10.5px}
+.ev .h{fill:var(--text,#111111);font-size:13.5px;font-weight:500}
+.ev .grid{stroke:var(--quiet-line,rgba(82,82,91,0.16));stroke-width:1}
+.ev .axis{stroke:var(--secondary,#646464);stroke-width:1}
+.ev .ref{stroke:var(--secondary,#646464);stroke-width:1.2;stroke-dasharray:5 4;fill:none}
+.ev .ref2{stroke:var(--secondary,#646464);stroke-width:1.1;stroke-dasharray:2 3;fill:none}
+.ev .ln{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.ev .dash{stroke-dasharray:6 4}
+.ev .dot{stroke:var(--background,#ffffff);stroke-width:2}
+.ev .pill{fill:var(--background,#ffffff);fill-opacity:0.92}
+.ev .blue{stroke:#215d96}.ev .f-blue{fill:#215d96}
+.ev .red{stroke:#b45151}.ev .f-red{fill:#b45151}
+.ev .gold{stroke:#b7933f}.ev .f-gold{fill:#b7933f}
+.ev .ink{stroke:var(--text,#111111)}.ev .f-ink{fill:var(--text,#111111)}
+.ev .box-blue{fill:#215d96;fill-opacity:0.12;stroke:#215d96;stroke-width:1.3}
+.ev .box-red{fill:#b45151;fill-opacity:0.12;stroke:#b45151;stroke-width:1.3}
+.ev .box-gold{fill:#b7933f;fill-opacity:0.14;stroke:#b7933f;stroke-width:1.3}
+.ev .box-gray{fill:var(--quiet-line,rgba(82,82,91,0.10));stroke:var(--secondary,#646464);stroke-width:1.1}
+.ev .band-safe{fill:#215d96;fill-opacity:0.06}
+.ev .band-mflash{fill:#b7933f;fill-opacity:0.13}
+html[data-theme="dark"] .ev .blue{stroke:#5e97d0}html[data-theme="dark"] .ev .f-blue{fill:#5e97d0}
+html[data-theme="dark"] .ev .red{stroke:#d06c6c}html[data-theme="dark"] .ev .f-red{fill:#d06c6c}
+html[data-theme="dark"] .ev .gold{stroke:#d4ae4c}html[data-theme="dark"] .ev .f-gold{fill:#d4ae4c}
+html[data-theme="dark"] .ev .box-blue{fill:#5e97d0;fill-opacity:0.18;stroke:#5e97d0}
+html[data-theme="dark"] .ev .box-red{fill:#d06c6c;fill-opacity:0.18;stroke:#d06c6c}
+html[data-theme="dark"] .ev .box-gold{fill:#d4ae4c;fill-opacity:0.20;stroke:#d4ae4c}
+html[data-theme="dark"] .ev .band-safe{fill:#5e97d0;fill-opacity:0.10}
+html[data-theme="dark"] .ev .band-mflash{fill:#d4ae4c;fill-opacity:0.18}
+</style>
+<text class="h" x="84" y="84" text-anchor="end">GPU 主流</text>
+<text class="xs" x="84" y="99" text-anchor="end">（前向计算）</text>
+<text class="h" x="84" y="172" text-anchor="end">第 ℓ 层预取</text>
+<text class="xs" x="84" y="187" text-anchor="end">（Indexer+IO）</text>
+<line class="grid" x1="92" y1="130" x2="706" y2="130"/>
+<rect class="box-gray" x="96" y="60" width="62" height="46" rx="3"/>
+<text class="s" x="127" y="87" text-anchor="middle" style="fill:var(--text,#111)">Attn ℓ−2</text>
+<rect class="box-blue" x="162" y="60" width="144" height="46" rx="3"/>
+<text class="t f-blue" x="234" y="80" text-anchor="middle" style="font-weight:500">MoE ℓ−2</text>
+<text class="xs" x="234" y="96" text-anchor="middle">读专家权重 + EP 通信</text>
+<rect class="box-blue" x="310" y="60" width="86" height="46" rx="3"/>
+<text class="t f-blue" x="353" y="87" text-anchor="middle" style="font-weight:500">Attn ℓ−1</text>
+<rect class="box-blue" x="400" y="60" width="192" height="46" rx="3"/>
+<text class="t f-blue" x="496" y="80" text-anchor="middle" style="font-weight:500">MoE ℓ−1</text>
+<text class="xs" x="496" y="96" text-anchor="middle">读专家权重 + EP 通信</text>
+<rect class="box-red" x="596" y="60" width="80" height="46" rx="3"/>
+<text class="t f-red" x="636" y="80" text-anchor="middle" style="font-weight:500">Attn ℓ</text>
+<text class="xs" x="636" y="96" text-anchor="middle">消费第 ℓ 层 KV</text>
+<rect class="box-gray" x="680" y="60" width="26" height="46" rx="3" style="stroke-dasharray:3 2"/>
+<text class="xs" x="693" y="87" text-anchor="middle">…</text>
+<text class="xs" x="377" y="18" text-anchor="middle">总时间预算 A_ℓ = T_MoE,ℓ−2 + T_layer,ℓ−1（1.5 层）</text>
+<line class="blue" x1="162" y1="44" x2="306" y2="44" style="stroke-width:1.3"/>
+<line class="blue" x1="162" y1="40" x2="162" y2="48" style="stroke-width:1.3"/>
+<line class="blue" x1="306" y1="40" x2="306" y2="48" style="stroke-width:1.3"/>
+<text class="s f-blue" x="234" y="36" text-anchor="middle">选块阶段的可用时间：T_MoE,ℓ−2</text>
+<line class="blue" x1="310" y1="44" x2="592" y2="44" style="stroke-width:1.3"/>
+<line class="blue" x1="310" y1="40" x2="310" y2="48" style="stroke-width:1.3"/>
+<line class="blue" x1="592" y1="40" x2="592" y2="48" style="stroke-width:1.3"/>
+<text class="s f-blue" x="451" y="36" text-anchor="middle">远端 SSD 读取的可用时间：T_layer,ℓ−1（整层）</text>
+<line class="ref2" x1="160" y1="106" x2="160" y2="230"/>
+<line class="ref2" x1="308" y1="106" x2="308" y2="230"/>
+<line class="ref"  x1="594" y1="106" x2="594" y2="230" style="stroke:#b45151"/>
+<path d="M 156 106 L 156 138 L 164 151" fill="none" stroke="#b7933f" stroke-width="1.5"/>
+<polygon class="f-gold" points="166,154 159,150 164,146"/>
+<text class="xs f-gold" x="152" y="144" text-anchor="end">取残差 x'_ℓ−2</text>
+<rect class="box-gold" x="164" y="154" width="88" height="46" rx="3"/>
+<text class="s f-gold" x="208" y="173" text-anchor="middle" style="font-weight:500">Indexer 规划</text>
+<text class="xs" x="208" y="190" text-anchor="middle">选 127 块·查缓存</text>
+<rect class="box-red" x="256" y="154" width="50" height="46" rx="3"/>
+<text class="s f-red" x="281" y="173" text-anchor="middle" style="font-weight:500">issue</text>
+<text class="xs" x="281" y="190" text-anchor="middle">发完即退</text>
+<rect x="312" y="157" width="212" height="40" rx="3" fill="#b45151" fill-opacity="0.06" stroke="#b45151" stroke-width="1.3" stroke-dasharray="5 3"/>
+<text class="s f-red" x="418" y="174" text-anchor="middle" style="font-weight:500">远端 SSD 自主 DMA</text>
+<text class="xs" x="418" y="190" text-anchor="middle">零 SM 轮询 · 经 RoCEv2 读入 Staging</text>
+<rect class="box-red" x="530" y="154" width="62" height="46" rx="3"/>
+<text class="s f-red" x="561" y="173" text-anchor="middle" style="font-weight:500">finish</text>
+<text class="xs" x="561" y="190" text-anchor="middle">校验搬入</text>
+<path d="M 592 154 L 602 110" fill="none" stroke="#b45151" stroke-width="1.5"/>
+<polygon class="f-red" points="603,106 598,113 604,114"/>
+<text class="xs" x="281" y="218" text-anchor="middle">批量提交 RDMA 链</text>
+<text class="xs f-red" x="594" y="218" text-anchor="middle">就绪截止线</text>
+<line class="grid" x1="24" y1="242" x2="706" y2="242"/>
+<text class="xs" x="24" y="264">• 充分条件：选块规划藏在第 ℓ−2 层 MoE 后（T_sel,ℓ ≤ T_MoE,ℓ−2），远端 SSD 读取藏在第 ℓ−1 整层后（T_fetch,ℓ ≤ T_layer,ℓ−1）。</text>
+<text class="xs" x="24" y="284">• 若个别读取超过截止线，Attn ℓ 会等待全部选中块就绪再执行，不改变模型选块结果，等待时间直接表现为读阻塞。</text>
+</svg>
