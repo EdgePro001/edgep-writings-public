@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="ev" viewBox="0 0 720 368" role="img" aria-label="Little's Law two time scales in multi-turn agent serving" style="width:100%;height:auto;display:block">
+<svg xmlns="http://www.w3.org/2000/svg" class="ev" viewBox="0 0 720 368" role="img" aria-label="Little's Law two time scales in multi-turn agent serving" style="width:100%;height:auto;display:block;--text:#111111;--secondary:#646464;--background:#ffffff;--quiet-line:rgba(82,82,91,0.16)">
+<rect x="0" y="0" width="720" height="368" fill="#ffffff"/>
 <style>
 .ev text{font-family:'Spectral',Georgia,'Songti SC',STSong,serif}
 .ev .t{fill:var(--text,#111111);font-size:13px}
